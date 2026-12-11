@@ -43,7 +43,7 @@ Gestionar depende de cuáles tengas:
   su página de edición (/manage/users/{id}). Marca para inscribir, desmarca para quitar.
 - **Miembros** (`members`) — te permite **agregar y quitar miembros** del grupo/organización
   y **editar perfiles de miembros** (nombre, teléfono, tipo de usuario, campus, organización) y
-  establecer la contraseña de un miembro en su página de edición. Agregar miembros es también lo que dispara
+  editar el perfil de un miembro. Para restablecer una contraseña, el miembro debe usar la página de recuperación o contactar a un administrador del sitio. Agregar miembros es también lo que dispara
   la creación de cuentas sobre la marcha. Nota: un gestor **no puede cambiar el correo electrónico
   (inicio de sesión) de un miembro** — ese campo se muestra deshabilitado y solo un administrador completo puede
   cambiarlo.
@@ -109,3 +109,7 @@ páginas de administrador, por lo que la inscripción automática y la semántic
 - [Grupos y gestores](22-groups-and-managers.md)
 - [Usuarios y roles](20-users-and-roles.md)
 - [Ver como (suplantación de identidad)](24-impersonation.md)
+
+Las cuentas existentes deben pertenecer a un grupo u organización que ya administras.
+Solicita a un administrador del sitio que asigne las cuentas fuera de ese ámbito.
+Conocer un correo electrónico no concede acceso al perfil ni a los informes de esa persona.

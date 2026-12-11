@@ -6,7 +6,8 @@
 
 Serve only `sapiqo/public/` on a PHP server. GitHub Pages is the introduction,
 not the LMS. Use HTTPS and set the canonical `public_url` in the persistent
-`config.local.php`. Run `php installer/preflight.php`, then use
+`config.local.php`. Use a maintained PHP branch meeting the security floor in
+`php installer/preflight.php --production`, then use
 Administration → Installation readiness. Configure branding and certificates,
 send an email test from Mail, enable administrator MFA, create a sample course,
 and complete it with a separate learner account before inviting a cohort.
@@ -139,3 +140,32 @@ all lessons without recording learner progress. The runtime reader is bundled
 under `sapiqo/public/assets/js/course-reader.js`, so signed code updates carry
 the matching script. Shared `content/assets` still supports standalone exports.
 Learner enrollment, draft restrictions and sequential access remain enforced.
+
+## Security changes for deployment
+
+Deploy the reviewed source revision containing the fixes described in
+[production readiness](PRODUCTION_READINESS.md). Older release downloads do not
+acquire source fixes automatically.
+
+Group and organization managers can create new learner accounts and edit member
+profiles within their existing groups or organizations. A site administrator must
+assign existing accounts outside that scope first. Managers but cannot replace existing members' passwords. Learners use the reset
+page; a site administrator can assist through the full user editor. When email is
+disabled, public reset requests create no token or secret log entry. An administrator
+can still create a reset link after verifying the requester's identity.
+
+API keys require an existing administrator owner. Keys whose creator was deleted,
+demoted, or is absent must be rotated by a current administrator. Rotate legacy
+full-scope keys and review integration scopes before deployment.
+
+Configure exact proxy peer addresses. The proxy must append the actual client IP
+or overwrite incoming `X-Forwarded-For`; Sapiqo walks trusted hops from right to
+left. Do not trust arbitrary forwarded headers or configure all clients as proxies.
+
+JSON API requests are limited to 2,000,000 bytes; visual editor saves allow
+10,000,000 bytes. Media files use the separate upload endpoints and PHP upload
+limits. Configure web-server body limits, request timeouts and rate limits too.
+
+Enrollment codes enforce seat limits under concurrent requests. Repeating an
+active code reuses the learner's existing seat; expired or deactivated codes cannot
+restore access. Deactivation does not revoke enrollments already granted.

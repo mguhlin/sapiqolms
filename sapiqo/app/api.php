@@ -34,7 +34,7 @@ function api_key_check(): ?array {
         $hdr = $h['Authorization'] ?? ($h['authorization'] ?? '');
     }
     if (!preg_match('/^Bearer\s+(\S+)/i', $hdr, $m)) return null;
-    $row = db_one('SELECT * FROM api_keys WHERE token_hash = ? AND revoked_at IS NULL', [hash('sha256', $m[1])]);
+    $row = db_one("SELECT k.* FROM api_keys k JOIN users u ON u.id=k.created_by WHERE k.token_hash=? AND k.revoked_at IS NULL AND u.role='admin'", [hash('sha256', $m[1])]);
     if (!$row) return null;
     db_run('UPDATE api_keys SET last_used_at = ? WHERE id = ?', [now_utc(), $row['id']]);
     return $row;
@@ -77,14 +77,25 @@ function require_api_key(string $scope): array {
         echo json_encode(['error' => 'Rate limit exceeded for this API key. Try again shortly.']);
         exit;
     }
-    if (!api_key_allows($key, $scope)) json_out(['error' => 'API key lacks required scope: ' . $scope], 403);
     login_record_attempt('apikey:' . $key['id'], true);
+    if (!api_key_allows($key, $scope)) json_out(['error' => 'API key lacks required scope: ' . $scope], 403);
     return $key;
 }
 
 // Read a JSON (or form) request body as an array.
-function api_body(): array {
-    $raw = file_get_contents('php://input');
-    $j = json_decode((string) $raw, true);
-    return is_array($j) ? $j : $_POST;
+function api_body(int $maxBytes = 2_000_000): array {
+    if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $maxBytes) json_out(['error'=>'Request too large.'], 413);
+    // Bound the read itself, including requests without Content-Length.
+    $raw = file_get_contents('php://input', false, null, 0, $maxBytes + 1);
+    if ($raw === false) json_out(['error'=>'Cannot read request.'], 400);
+    if (strlen($raw) > $maxBytes) json_out(['error'=>'Request too large.'], 413);
+    $type = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0]));
+    if ($type === 'application/json' || str_ends_with($type, '+json')) {
+        $j = json_decode($raw, true);
+        if (json_last_error() !== JSON_ERROR_NONE || !is_array($j) || !str_starts_with(ltrim($raw), '{')) {
+            json_out(['error'=>'Expected a JSON object.'], 400);
+        }
+        return $j;
+    }
+    return $_POST;
 }

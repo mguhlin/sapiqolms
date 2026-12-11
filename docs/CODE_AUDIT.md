@@ -2,7 +2,8 @@
 
 # Code audit
 > Historical baseline for 1.12.1. Subsequent fixes and current limitations are
-> recorded in [1.13 release verification](RELEASE_1.13.md).
+> recorded in [1.13 release verification](RELEASE_1.13.md) and the
+> [production-readiness review](PRODUCTION_READINESS.md).
 
 **Publication:** Sapiqo LMS 1.12.1, © Miguel Guhlin.
 

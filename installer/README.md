@@ -85,7 +85,13 @@ php installer/preflight.php
 Reports PHP version, required + recommended extensions (with per-OS install
 commands), and whether the data folder is writable. Exit code 0 = ready.
 
-**Required:** PHP 8.1+, `pdo` + (`pdo_sqlite` or `pdo_mysql`), `mbstring`,
+**Production:** use a maintained, patched PHP branch and run
+`php installer/preflight.php --production`. The security floor is PHP 8.3.37,
+8.4.28, or 8.5.13 for those branches; keep installing vendor security updates.
+Older source compatibility does not imply production support. See the
+[production-readiness review](../docs/PRODUCTION_READINESS.md).
+
+**Required for source compatibility:** PHP 8.1+, `pdo` + (`pdo_sqlite` or `pdo_mysql`), `mbstring`,
 `openssl`, `json`, `phar`, `curl`, `gd`.
 **Recommended:** `zip` (native ZipArchive — else PharData fallback), `dom`/`simplexml`
 (robust Common Cartridge import — else regex fallback), `fileinfo`, `zlib`.

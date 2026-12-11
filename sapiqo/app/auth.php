@@ -66,7 +66,12 @@ function is_logged_in(): bool { return current_user() !== null; }
 // create an account. See /redeem, /register, and the SSO callback.
 function registration_allowed(): bool {
     if (!empty(lms_config()['allow_self_registration'])) return true;
-    return !empty($_SESSION['pending_code']);
+    $pending = (string)($_SESSION['pending_code'] ?? '');
+    if ($pending === '' || !function_exists('code_by_string')) return false;
+    $code = code_by_string($pending);
+    if ($code && code_redeemable($code)[0]) return true;
+    unset($_SESSION['pending_code']);
+    return false;
 }
 
 function is_admin(): bool {

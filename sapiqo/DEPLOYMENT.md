@@ -9,6 +9,11 @@ SQLite for small/offline installs.
 
 ## 1. Requirements
 
+For production, use a maintained, patched PHP branch and pass
+`php installer/preflight.php --production` from the repository root. PHP 8.1
+source compatibility is retained for migration; it is not a production runtime
+recommendation. See [production readiness](../docs/PRODUCTION_READINESS.md).
+
 - **PHP 8.1+** with extensions: `pdo`, `pdo_mysql` (or `pdo_sqlite`), `gd`
   (badge images), `mbstring`, `openssl`, and `curl` (only for SSO).
 - A web server: **Apache** (with `mod_rewrite`), Nginx + PHP-FPM, or IIS.

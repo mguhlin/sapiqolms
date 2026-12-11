@@ -27,7 +27,9 @@ python3 tests/browser.py
 python3 tests/mysql.py
 ```
 
-PHP 8.1/8.3/8.4, browser journeys, MariaDB and Docker/Apache are covered in CI.
+PHP 8.3/8.4/8.5, browser journeys, MariaDB and Docker/Apache are covered in CI.
+Use a maintained, patched PHP branch for production; source compatibility with
+PHP 8.1 is for migration and is not a security-support commitment.
 Windows/IIS, nginx/offload and real provider integrations require further checks.
 See the [compatibility matrix](docs/COMPATIBILITY.md).
 

@@ -103,29 +103,36 @@ function code_redeemable(array $c): array {
 // (code, user) — re-redeeming re-syncs enrollments without consuming a new seat.
 // Returns [true, ['code'=>row,'courses'=>[titles],'already'=>bool]] or [false, error].
 function code_redeem(string $codeStr, int $userId): array {
-    $c = code_by_string($codeStr);
-    if (!$c) return [false, 'That code was not recognized.'];
-
-    $already = db_one('SELECT id FROM enroll_code_redemptions WHERE code_id = ? AND user_id = ?',
-        [$c['id'], $userId]);
-    if (!$already) {
-        [$ok, $why] = code_redeemable($c);
-        if (!$ok) return [false, $why];
+    $pdo = db(); $pdo->beginTransaction();
+    try {
+        // Acquire the code's writer lock before any reads on both DB drivers.
+        // This serializes seat checks and repeats across independent sessions.
+        db_run('UPDATE enroll_codes SET used_count=used_count WHERE code=?', [code_normalize($codeStr)]);
+        $c = code_by_string($codeStr);
+        if (!$c) { $pdo->rollBack(); return [false, 'That code was not recognized.']; }
+        $already = db_one('SELECT id FROM enroll_code_redemptions WHERE code_id=? AND user_id=?', [$c['id'],$userId]);
+        $eligibility = $c;
+        // An existing seat can be re-synced even when all seats are occupied,
+        // but expired or revoked invitations must never restore access.
+        if ($already) $eligibility['max_uses'] = null;
+        [$ok,$why] = code_redeemable($eligibility);
+        if (!$ok) { $pdo->rollBack(); return [false,$why]; }
+        $titles = [];
+        foreach (code_courses((int)$c['id']) as $course) {
+            enroll($userId,(int)$course['id']);
+            $titles[] = $course['title'];
+        }
+        if (!$titles) { $pdo->rollBack(); return [false,'This code has no active courses attached.']; }
+        if (!$already) {
+            db_run('INSERT INTO enroll_code_redemptions (code_id,user_id,redeemed_at) VALUES (?,?,?)', [$c['id'],$userId,now_utc()]);
+            db_run('UPDATE enroll_codes SET used_count=used_count+1 WHERE id=?', [$c['id']]);
+        }
+        $pdo->commit();
+        return [true,['code'=>$c,'courses'=>$titles,'already'=>(bool)$already]];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
     }
-
-    $titles = [];
-    foreach (code_courses((int) $c['id']) as $course) {
-        enroll($userId, (int) $course['id']);   // enroll() is idempotent
-        $titles[] = $course['title'];
-    }
-    if (!$titles) return [false, 'This code has no active courses attached.'];
-
-    if (!$already) {
-        db_run('INSERT INTO enroll_code_redemptions (code_id, user_id, redeemed_at) VALUES (?,?,?)',
-            [$c['id'], $userId, now_utc()]);
-        db_run('UPDATE enroll_codes SET used_count = used_count + 1 WHERE id = ?', [$c['id']]);
-    }
-    return [true, ['code' => $c, 'courses' => $titles, 'already' => (bool) $already]];
 }
 
 // Admin listing: codes (optionally filtered by a search string over code+label),

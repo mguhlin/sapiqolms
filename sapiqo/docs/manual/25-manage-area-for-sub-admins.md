@@ -43,7 +43,7 @@ Manage area depends on which you hold:
   their edit page (/manage/users/{id}). Tick to enroll, untick to remove.
 - **Members** (`members`) — lets you **add and remove members** of the group/org
   and **edit member profiles** (name, phone, user type, campus, organization) and
-  set a member's password on their edit page. Adding members is also what triggers
+  edit a member's profile. Password resets require the member's self-service reset or a site administrator. Adding members is also what triggers
   on-the-fly account creation. Note: a manager **cannot change a member's email
   (sign-in)** — that field is shown disabled and only a full administrator can
   change it.
@@ -110,3 +110,7 @@ the admin pages, so auto-enroll and non-destructive semantics are identical.
 - [Groups and managers](22-groups-and-managers.md)
 - [Users and roles](20-users-and-roles.md)
 - [View as (impersonation)](24-impersonation.md)
+
+Existing accounts must already belong to a group or organization you manage.
+Ask a site administrator to assign accounts outside that scope before adding them.
+Knowing an email address does not grant access to that person's profile or reports.

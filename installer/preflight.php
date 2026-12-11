@@ -8,6 +8,8 @@
 
 declare(strict_types=1);
 
+$production = in_array('--production', $argv ?? [], true);
+
 $root    = dirname(__DIR__);                 // courses/
 $code    = $root . '/sapiqo';
 $dataDir = getenv('SAPIQO_DATA') ?: ($root . '/sapiqo-data');
@@ -22,15 +24,16 @@ echo "\nSapiqo pre-flight check\n$line\n";
 $phpOK = version_compare(PHP_VERSION, '8.1.0', '>=');
 printf("PHP %-8s %s\n", PHP_VERSION, $phpOK ? $ok('OK (>= 8.1)') : $bad('TOO OLD — need 8.1+'));
 
-// --- PHP2Shell (CVE-2026-109618 / CVE-2026-109619, Oct 2026): unauthenticated RCE in the
-// PHP engine itself. Fixed in 8.2.35 / 8.3.36 / 8.4.27 / 8.5.12. Distros that backport
-// (e.g. Ubuntu) may keep an older version number, so this is a warning, not a hard stop.
-$fixed = ['8.2' => '8.2.35', '8.3' => '8.3.36', '8.4' => '8.4.27', '8.5' => '8.5.12'];
+// Security floor includes the session/FPM/Phar security fixes as well as
+// PHP2Shell. See https://www.php.net/ChangeLog-8.php .
+// Production requires a maintained branch; compatibility with older PHP is
+// useful only for migration/testing. Vendor backports need separate assessment.
+$fixed = ['8.3' => '8.3.37', '8.4' => '8.4.28', '8.5' => '8.5.13', '8.6' => '8.6.0'];
 $branch = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
-$p2sOK = isset($fixed[$branch]) ? version_compare(PHP_VERSION, $fixed[$branch], '>=')
-                                : version_compare(PHP_VERSION, '8.5.12', '>');
-printf("PHP2Shell     %s\n", $p2sOK ? $ok('patched')
-    : $warn('VULNERABLE unless your distro backported the fix — update PHP to ' . ($fixed[$branch] ?? 'a supported branch') . '+'));
+$runtimeSecure = isset($fixed[$branch]) ? version_compare(PHP_VERSION, $fixed[$branch], '>=')
+                                : version_compare(PHP_VERSION, '8.6.0', '>');
+printf("PHP security  %s\n", $runtimeSecure ? $ok('meets security floor; keep vendor patches current')
+    : $warn('Unsupported or below security floor — use PHP ' . ($fixed[$branch] ?? 'a supported branch') . '+'));
 $upOff = !filter_var(ini_get('session.upload_progress.enabled'), FILTER_VALIDATE_BOOLEAN);
 printf("Upload prog.  %s\n", $upOff ? $ok('off (good)')
     : $warn('on — set session.upload_progress.enabled=0 in php.ini (app does not use it)'));
@@ -116,8 +119,8 @@ if ($missingReq || $missingRec) {
 }
 
 echo "\n$line\n";
-if (!$phpOK || $missingReq) {
-    echo $bad("NOT READY") . " — install the REQUIRED items above, then re-run.\n\n";
+if (!$phpOK || $missingReq || !$writable || !is_dir($code) || ($production && !$runtimeSecure)) {
+    echo $bad("NOT READY") . " — resolve the required runtime checks above, then re-run.\n\n";
     exit(1);
 }
 echo $ok("READY TO INSTALL") . ($missingRec ? '  ' . $warn('(recommended extensions missing; features degrade gracefully)') : '') . "\n\n";

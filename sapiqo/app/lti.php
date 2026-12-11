@@ -202,7 +202,9 @@ function lti_launch(array $post): array {
     $sess = $state !== '' ? db_one('SELECT * FROM lti_state WHERE state = ?', [$state]) : null;
     if ($idToken === '' || !$sess) return [false, 'Invalid or expired LTI launch state.'];
     if (!lti_state_cookie_ok($state)) return [false, 'This LTI launch did not start in this browser. Start it again from your course.'];
-    db_run('DELETE FROM lti_state WHERE state = ?', [$state]);   // single-use
+    if (db_run('DELETE FROM lti_state WHERE state = ?', [$state])->rowCount() !== 1) {
+        return [false, 'This LTI launch was already used.'];
+    }
     if (strtotime($sess['created_at'] . ' UTC') < time() - 600) return [false, 'LTI launch expired.'];
     $platform = lti_platform_by_id((int) $sess['platform_id']);
     if (!$platform) return [false, 'Unknown LTI platform.'];
@@ -253,7 +255,11 @@ function lti_provision_user(array $claims, array $platform): ?array {
     if ($sub === '') return null;
     $identity = hash('sha256', $platform['issuer'] . '|' . $platform['client_id'] . '|' . $sub);
     $email = 'lti-' . substr($identity, 0, 48) . '@lti.local';
-    $user = db_one('SELECT * FROM users WHERE email = ?', [$email]);
+    $user = db_one('SELECT * FROM users WHERE auth_provider=? AND provider_sub=?', ['lti', $identity]);
+    if ($user) return $user;
+    // Synthetic email is display data too: a local account can preclaim it.
+    // Refuse a collision rather than authenticate or merge that account.
+    if (db_one('SELECT id FROM users WHERE email=?', [$email])) return null;
     if (!$user) {
         [$ok, $res] = register_local([
             'first_name' => $claims['given_name'] ?? '', 'last_name' => $claims['family_name'] ?? '',

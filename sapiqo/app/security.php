@@ -12,8 +12,16 @@ function client_ip(): string {
     $trusted = lms_config()['trusted_proxies'] ?? [];
     if ($trusted && in_array($remote, $trusted, true) && !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
         $parts = array_map('trim', explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']));
-        $ip = $parts[0] ?? $remote;
-        if (filter_var($ip, FILTER_VALIDATE_IP)) return $ip;
+        // Walk from the socket toward the client, trusting only known hops.
+        // The leftmost value may have been supplied by the attacker before the
+        // proxy appended the actual client address.
+        $ip = $remote;
+        foreach (array_reverse($parts) as $hop) {
+            if (!in_array($ip, $trusted, true)) break;
+            if (!filter_var($hop, FILTER_VALIDATE_IP)) return $remote;
+            $ip = $hop;
+        }
+        return $ip;
     }
     return $remote !== '' ? $remote : '0.0.0.0';
 }

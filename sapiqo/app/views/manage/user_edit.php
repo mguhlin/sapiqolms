@@ -37,9 +37,13 @@ $can_enroll  = $can_enroll ?? true;
       <div class="field"><label for="organization">Organization / District</label>
         <input id="organization" name="organization" value="<?= e($u['organization']) ?>"></div>
     </div>
+    <?php if (is_admin()): ?>
     <div class="field"><label for="password">Reset password (optional)</label>
       <input id="password" name="password" type="password" autocomplete="new-password" placeholder="Leave blank to keep current">
       <small>At least 8 characters.</small></div>
+    <?php else: ?>
+    <p class="muted">For password help, ask the member to use the password reset page or contact a site administrator.</p>
+    <?php endif; ?>
   </div>
   <?php endif; ?>
 

@@ -143,19 +143,14 @@ route('POST', '/forgot', function () {
     [$blocked] = login_is_blocked($email);
     if (!$blocked) login_record_attempt($email, false);
     $user = valid_email($email) ? db_one('SELECT * FROM users WHERE email = ?', [$email]) : null;
-    if ($user && !$blocked) {
+    if ($user && !$blocked && mail_enabled()) {
         $token = create_reset_token((int) $user['id']);
         $link = base_url_absolute() . '/reset?token=' . $token;
         audit('password.reset_requested', ['actor_id' => (int) $user['id'], 'actor_email' => $email]);
-        if (mail_enabled()) {
-            send_mail($email, lms_config()['app_name'] . ' — password reset',
+        send_mail($email, lms_config()['app_name'] . ' — password reset',
                 "Hello,\n\nWe received a request to reset your password.\n\n"
                 . "Open this link to choose a new password (valid for 1 hour):\n$link\n\n"
                 . "If you didn't request this, you can ignore this email.\n");
-        } else {
-            // No mailer configured: log the link so an on-prem admin can deliver it.
-            error_log("[password reset] $email -> $link");
-        }
     }
     // Always show the same message (no account enumeration).
     view('forgot', ['sent' => true, 'mail_on' => mail_enabled()], 'Reset your password');
@@ -754,7 +749,7 @@ route('POST', '/api/seen', function () {
     require_login();
     csrf_check();
     $u = current_user();
-    $body = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    $body = api_body();
     $course = course_by_slug((string) ($body['course'] ?? ''));
     $stepId = trim((string) ($body['step_id'] ?? ''));
     if (!$course || $stepId === '') json_out(['ok' => false], 200);
@@ -768,7 +763,7 @@ route('POST', '/api/progress', function () {
     require_login();
     csrf_check();
     $u = current_user();
-    $body = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    $body = api_body();
     $course = course_by_slug((string) ($body['course'] ?? ''));
     if (!$course) json_out(['error' => 'Unknown course'], 404);
     $error = course_access_error((int) $u['id'], $course);
@@ -790,7 +785,7 @@ route('POST', '/api/scorm', function () {
     require_login();
     csrf_check();
     $u = current_user();
-    $body = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    $body = api_body();
     $course = course_by_slug((string) ($body['course'] ?? ''));
     if (!$course) json_out(['error' => 'Unknown course'], 404);
     $error = course_access_error((int) $u['id'], $course);
@@ -818,11 +813,7 @@ route('POST', '/api/quiz', function () {
     require_login();
     csrf_check();
     $u = current_user();
-    $raw = file_get_contents('php://input');
-    // A real quiz submission (answers for one quiz) is at most a few KB; cap
-    // well above that to stop a memory-exhaustion DoS from an oversized body.
-    if (strlen($raw) > 2_000_000) json_out(['error' => 'Request too large.'], 413);
-    $body = json_decode($raw, true) ?: $_POST;
+    $body = api_body();
     $course = course_by_slug((string) ($body['course'] ?? ''));
     if (!$course) json_out(['error' => 'Unknown course'], 404);
     $error = course_access_error((int) $u['id'], $course);
@@ -1799,8 +1790,7 @@ route('POST', '/api/editor/{slug}/settings', function ($p) {
 route('POST', '/api/editor/{slug}', function ($p) {
     require_content_access();
     csrf_check();
-    $raw = file_get_contents('php://input');
-    $data = json_decode((string) $raw, true);
+    $data = api_body(10_000_000);
     if (!is_array($data)) json_out(['ok' => false, 'error' => 'Malformed request.'], 400);
     $baseRev = array_key_exists('base_rev', $data) ? (int) $data['base_rev'] : null;
     [$ok, $res] = editor_save($p['slug'], $data, $baseRev, current_user());
@@ -2854,6 +2844,7 @@ route('POST', '/manage/orgs/{id}/members/add', function ($p) {
         $em = strtolower(trim($em));
         if ($em === '' || !valid_email($em)) continue;
         $user = db_one('SELECT * FROM users WHERE email = ?', [$em]);
+        if ($user && !is_admin() && !manager_can_add_existing_user((int)current_user()['id'],(int)$user['id'])) continue;
         if (!$user) {
             $tmp = bin2hex(random_bytes(4));
             [$ok, $res] = register_local(['email' => $em, 'password' => $tmp . 'Aa1', 'role' => 'learner']);
@@ -2938,6 +2929,7 @@ route('POST', '/manage/groups/{id}/add', function ($p) {
         $em = strtolower(trim($em));
         if ($em === '' || !valid_email($em)) continue;
         $user = db_one('SELECT * FROM users WHERE email = ?', [$em]);
+        if ($user && !is_admin() && !manager_can_add_existing_user((int)current_user()['id'],(int)$user['id'])) continue;
         if (!$user) {
             $tmp = bin2hex(random_bytes(4));
             [$ok, $res] = register_local(['email' => $em, 'password' => $tmp . 'Aa1', 'role' => 'learner']);
@@ -3014,6 +3006,12 @@ route('POST', '/manage/users/{id}', function ($p) {
     $canMembers = manager_allows_user($id, 'members');
     $canEnroll  = manager_allows_user($id, 'enroll');
     if (!$canMembers && !$canEnroll) { http_response_code(403); exit('Forbidden: you do not have permission to edit this member.'); }
+
+    // Managers may add existing accounts by email. Membership is therefore
+    // never proof that the manager may replace that account's credentials.
+    if (isset($_POST['password']) && $_POST['password'] !== '' && !is_admin()) {
+        http_response_code(403); exit('Only a site administrator can reset account passwords.');
+    }
 
     // Profile fields + password (requires the "members" permission).
     if ($canMembers) {

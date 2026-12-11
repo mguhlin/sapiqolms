@@ -33,6 +33,7 @@ with tempfile.TemporaryDirectory(prefix='sapiqo-tests-') as scratch:
         info=zipfile.ZipInfo('link');info.create_system=3;info.external_attr=(0o120777<<16);z.writestr(info,'/etc/passwd')
     raw=bytearray((archives/'good.zip').read_bytes());pos=raw.index(b'PK\x01\x02');struct.pack_into('<I',raw,pos+24,3*1024**3);(archives/'bomb.zip').write_bytes(raw)
     env=dict(os.environ,SAPIQO_DATA=str(data),SAPIQO_COURSES=str(courses),SAPIQO_TEST_ARCHIVES=str(archives))
+    (data/'config.local.php').write_text("<?php return ['allow_self_registration'=>false,'trusted_proxies'=>['127.0.0.1','10.0.0.1']];")
     run('php',str(ROOT/'tests/security.php'),env=env)
     restore_data=base/'restored';restore_data.mkdir()
     restore_courses=base/'restored-content';restore_courses.mkdir()
@@ -65,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix='sapiqo-tests-') as scratch:
     with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
     origin=f'http://127.0.0.1:{port}'
     log=open(base/'server.log','w+')
-    server=subprocess.Popen(['php','-S',f'127.0.0.1:{port}','-t',str(ROOT/'sapiqo/public'),str(ROOT/'sapiqo/public/router.php')],env=env,stdout=log,stderr=log)
+    server=subprocess.Popen(['php','-d','opcache.enable=0','-S',f'127.0.0.1:{port}','-t',str(ROOT/'sapiqo/public'),str(ROOT/'sapiqo/public/router.php')],env=env,stdout=log,stderr=log)
     cookies=http.cookiejar.CookieJar(); browser=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies))
     def req(path, payload=None, headers=None, client=browser):
         request=urllib.request.Request(origin+path,data=payload,headers=headers or {})
@@ -135,6 +136,8 @@ with tempfile.TemporaryDirectory(prefix='sapiqo-tests-') as scratch:
         html=req('/admin/api-keys',form,client=adminclient)[2];key=re.search(r'value="(sk_[a-f0-9]+)"',html)[1]
         check(req('/api/v1/courses',headers={'Authorization':'Bearer '+key},client=fresh)[0]==200,'Scoped API course read works')
         check(req('/api/v1/users',headers={'Authorization':'Bearer '+key},client=fresh)[0]==403,'Scoped API denies learner data')
+        with sqlite3.connect(data/'data/lms.sqlite') as db:
+            check(db.execute("SELECT COUNT(*) FROM login_attempts WHERE ident='apikey:' || (SELECT id FROM api_keys WHERE name='Read courses')").fetchone()[0]==2,'Scope-denied API requests count toward key rate limit')
         check(req('/api/v1/users',json.dumps({'email':'api-admin@example.org','role':'admin'}).encode(),{'Authorization':'Bearer '+key,'Content-Type':'application/json'},client=fresh)[0]==403,'Read-only API cannot create administrators')
         form=urllib.parse.urlencode({'title':'HTTP assignment','instructions':'Apply learning','max_points':'100','pass_percent':'70','resubmit':'1','_csrf':admincsrf}).encode()
         check(req('/admin/assignments/sample',form,client=adminclient)[0]==200,'Author creates submission assignment')
@@ -158,6 +161,31 @@ with tempfile.TemporaryDirectory(prefix='sapiqo-tests-') as scratch:
         form=urllib.parse.urlencode({'action':'revoke','current_password':'Test-password-123','_csrf':csrf}).encode()
         req('/profile/security',form)
         check(not json.loads(req('/api/whoami',client=secondclient)[2])['authenticated'],'Global revocation invalidates another browser')
+        with sqlite3.connect(data/'data/lms.sqlite') as db:
+            managed_id=db.execute("SELECT id FROM users WHERE email='managed-learner@example.org'").fetchone()[0]
+            oid=db.execute("SELECT id FROM organizations WHERE name='Scope review org'").fetchone()[0]
+            victim_id=db.execute("SELECT id FROM users WHERE email='scope-victim@example.org'").fetchone()[0]
+            gid=db.execute("SELECT id FROM user_groups WHERE name='Scope review group'").fetchone()[0]
+        scoped=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        html=req('/login',client=scoped)[2]
+        req('/login',urllib.parse.urlencode({'email':'scope-manager@example.org','password':'Scope-manager-password-123','_csrf':token(html)}).encode(),client=scoped)
+        manager_csrf=json.loads(req('/api/whoami',client=scoped)[2])['csrf']
+        req(f'/manage/groups/{gid}/add',urllib.parse.urlencode({'emails':'scope-victim@example.org','_csrf':manager_csrf}).encode(),client=scoped)
+        check(req(f'/manage/users/{victim_id}',client=scoped)[0]==403,'Group manager cannot claim an unrelated existing account')
+        req(f'/manage/orgs/{oid}/members/add',urllib.parse.urlencode({'emails':'scope-victim@example.org','_csrf':manager_csrf}).encode(),client=scoped)
+        with sqlite3.connect(data/'data/lms.sqlite') as db:
+            check(db.execute('SELECT COUNT(*) FROM org_members WHERE org_id=? AND user_id=?',(oid,victim_id)).fetchone()[0]==0,'Org manager cannot claim an unrelated existing account')
+        html=req(f'/manage/users/{managed_id}',client=scoped)[2]
+        check('name="password"' not in html,'Manager editor does not offer credential reset')
+        check(req(f'/manage/users/{managed_id}',urllib.parse.urlencode({'password':'Attacker-password-123','first_name':'Tampered','_csrf':manager_csrf}).encode(),client=scoped)[0]==403,'Manager cannot take over an existing learner by adding them first')
+        check(req(f'/manage/users/{managed_id}',urllib.parse.urlencode({'password':' ' * 8,'_csrf':manager_csrf}).encode(),client=scoped)[0]==403,'Whitespace password cannot bypass manager credential guard')
+        with sqlite3.connect(data/'data/lms.sqlite') as db:
+            check(db.execute('SELECT first_name FROM users WHERE id=?',(managed_id,)).fetchone()[0]!='Tampered','Forbidden reset fails before any profile mutation')
+        check(req('/api/progress',b' ' * 2_000_001,{'Content-Type':'application/json','X-CSRF-Token':admincsrf},client=adminclient)[0]==413,'Oversized API input is rejected before decoding')
+        check(req('/api/progress',b'42',{'Content-Type':'application/json','X-CSRF-Token':admincsrf},client=adminclient)[0]==400,'Scalar JSON is rejected cleanly')
+        req('/forgot',urllib.parse.urlencode({'email':'scope-victim@example.org','_csrf':admincsrf}).encode(),client=adminclient)
+        with sqlite3.connect(data/'data/lms.sqlite') as db:
+            check(db.execute('SELECT COUNT(*) FROM password_resets WHERE user_id=? AND used_at IS NULL',(victim_id,)).fetchone()[0]==0,'Disabled mail cannot mint reset secrets into logs')
         print(f'{checks} HTTP regression checks passed',flush=True)
     finally:
         server.terminate();server.wait(timeout=10);log.flush();log.seek(0)

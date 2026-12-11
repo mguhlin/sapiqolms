@@ -161,6 +161,21 @@ function is_group_manager(int $userId, int $groupId): bool {
     return (bool) db_one('SELECT id FROM group_managers WHERE user_id = ? AND group_id = ?', [$userId, $groupId]);
 }
 
+// Existing accounts may only be moved between scopes the manager already
+// administers. Knowing an email address must not grant profile/report access.
+// New accounts are attached by their creation flow; admins can assign anyone.
+function manager_can_add_existing_user(int $managerId, int $targetId): bool {
+    foreach (managed_group_ids($managerId) as $gid) {
+        if (db_one('SELECT id FROM user_group_members WHERE group_id=? AND user_id=?', [$gid,$targetId])) return true;
+    }
+    if (function_exists('managed_org_ids')) {
+        foreach (managed_org_ids($managerId) as $oid) {
+            if (is_org_member($oid,$targetId)) return true;
+        }
+    }
+    return false;
+}
+
 // True if the manager may administer the target user (shares a managed group).
 function manager_can_edit_user(int $managerId, int $targetId): bool {
     $target = db_one('SELECT role, can_edit_content FROM users WHERE id=?', [$targetId]);

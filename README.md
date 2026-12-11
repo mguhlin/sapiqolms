@@ -54,7 +54,8 @@ The publication includes a source audit and regression tests for authentication,
 course access, progress, quizzes, archives, and backups. Read the
 [audit findings and limitations](docs/CODE_AUDIT.md) and [security policy](SECURITY.md).
 Use HTTPS, your own administrator credentials, MFA, and a canonical `public_url`.
-See [1.13 verification](docs/RELEASE_1.13.md), [operations](docs/OPERATIONS.md),
+See the [production-readiness review](docs/PRODUCTION_READINESS.md),
+[1.13 verification](docs/RELEASE_1.13.md), [operations](docs/OPERATIONS.md),
 and the [compatibility matrix](docs/COMPATIBILITY.md) before enabling integrations.
 
 ## Layout
