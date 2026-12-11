@@ -22,7 +22,7 @@ function _pdf_jpeg(string $path): ?array {
     imagefilledrectangle($canvas, 0, 0, $w, $h, imagecolorallocate($canvas, 255, 255, 255));
     imagecopy($canvas, $img, 0, 0, 0, 0, $w, $h);
     ob_start(); imagejpeg($canvas, null, 88); $jpeg = ob_get_clean();
-    imagedestroy($img); imagedestroy($canvas);
+    unset($img); unset($canvas);
     return ($jpeg === false || $jpeg === '') ? null : [$jpeg, $w, $h];
 }
 

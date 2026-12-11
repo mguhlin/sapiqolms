@@ -77,6 +77,11 @@ implementation text. The HTTP test server disables opcode caching to make its
 intentional configuration changes deterministic. Production configuration changes
 should follow the host's PHP/OPcache reload procedure.
 
+The added PHP 8.5 CI job also exposed deprecated `imagedestroy()` calls during
+badge generation. Badge, avatar and PDF code now releases GD object references
+with `unset()` instead. The existing certificate/browser workflows cover those
+paths; PHP 8.5 CI checks that requests emit no deprecation diagnostics.
+
 ## Deployment gates
 
 1. **Validate the actual host.** Serve only `sapiqo/public/`; keep persistent data,

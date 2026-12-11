@@ -72,7 +72,7 @@ function _avatar_write_from_file(int $userId, string $path, int $type): bool {
     $out = imagecreatetruecolor(256, 256);
     imagecopyresampled($out, $src, 0, 0, $sx, $sy, 256, 256, $side, $side);
     $ok = imagejpeg($out, avatar_path($userId), 88);
-    imagedestroy($src); imagedestroy($out);
+    unset($src); unset($out);
     return $ok;
 }
 

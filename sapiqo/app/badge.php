@@ -69,7 +69,7 @@ function ensure_placeholder_badge(): string {
     _badge_text_centered($im, 'CERTIFIED', 22, 320, $white, false);
 
     imagepng($im, $path);
-    imagedestroy($im);
+    unset($im);
     return $path;
 }
 
@@ -143,8 +143,8 @@ function generate_badge_image(array $user, array $course, string $code, string $
     if (!is_dir($cfg['badge_dir'])) @mkdir($cfg['badge_dir'], 0775, true);
     $file = $cfg['badge_dir'] . '/' . $code . '.png';
     imagepng($card, $file);
-    imagedestroy($card);
-    imagedestroy($badge);
+    unset($card);
+    unset($badge);
 
     return 'badges/' . $code . '.png';
 }
@@ -221,7 +221,7 @@ function render_certificate_page(array $user, array $course, string $code, strin
     if (!is_dir($dir)) @mkdir($dir, 0775, true);
     $file = $dir . '/cert-' . $code . '.png';
     imagepng($card, $file);
-    imagedestroy($card);
+    unset($card);
     return $file;
 }
 
@@ -260,7 +260,7 @@ function _cert_paste_center($card, string $path, int $cx, int $cy, int $maxW, in
     $sc = min($maxW / $sw, $maxH / $sh); $dw = (int) ($sw * $sc); $dh = (int) ($sh * $sc);
     imagealphablending($card, true);
     imagecopyresampled($card, $src, (int) ($cx - $dw / 2), (int) ($cy - $dh / 2), 0, 0, $dw, $dh, $sw, $sh);
-    imagedestroy($src);
+    unset($src);
 }
 
 function _cert_paste_logo($card, string $path, int $x, int $y, int $maxW, int $maxH): void {
@@ -274,7 +274,7 @@ function _cert_paste_logo($card, string $path, int $x, int $y, int $maxW, int $m
     $sc = min($maxW / $sw, $maxH / $sh); $dw = (int) ($sw * $sc); $dh = (int) ($sh * $sc);
     imagealphablending($card, true);
     imagecopyresampled($card, $src, $x, $y, 0, 0, $dw, $dh, $sw, $sh);
-    imagedestroy($src);
+    unset($src);
 }
 
 // Draws centered text. Uses a bundled TrueType font if available, else the
