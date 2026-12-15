@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.3
+
+- Validate upgrade results against the application’s current release version, retaining migration, rollback and signed-package checks across patch releases.
+
 ## 1.13.2
 
 - Display published course badge artwork in the public catalog without requiring sign-in.

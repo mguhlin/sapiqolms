@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Upgrade/rollback real v1.12.1 code in a disposable installation."""
-import pathlib,subprocess,tempfile,os,io,tarfile,json,shutil
+import pathlib,subprocess,tempfile,os,io,tarfile,json,shutil,re
 ROOT=pathlib.Path(__file__).resolve().parents[1]
+EXPECTED_VERSION=re.search(r"const APP_VERSION = '([^']+)'", (ROOT/'sapiqo/app/version.php').read_text())[1]
 with tempfile.TemporaryDirectory(prefix='sapiqo-upgrade-') as scratch:
     base=pathlib.Path(scratch);data=base/'data';data.mkdir();courses=base/'content';courses.mkdir()
     env=dict(os.environ,SAPIQO_DATA=str(data),SAPIQO_COURSES=str(courses))
@@ -15,7 +16,7 @@ with tempfile.TemporaryDirectory(prefix='sapiqo-upgrade-') as scratch:
     command="require "+repr(str(code/'app/updater.php'))+"; echo json_encode(apply_update_package("+repr(package)+",basename("+repr(package)+")));"
     result=json.loads(subprocess.check_output(['php','-r',command],env=env,text=True));assert result[0],result
     command="require "+repr(str(code/'app/db.php'))+"; ensure_schema(); echo json_encode([APP_VERSION,DB_SCHEMA_VERSION,db_one('SELECT email FROM users')['email']]);"
-    current=json.loads(subprocess.check_output(['php','-r',command],env=env,text=True));assert current[0]=='1.13.1' and current[1]==22 and current[2]=='upgrade@example.org',current
+    current=json.loads(subprocess.check_output(['php','-r',command],env=env,text=True));assert current[0]==EXPECTED_VERSION and current[1]==22 and current[2]=='upgrade@example.org',current
     assert config.read_bytes()==config_before and sentinel.read_text()=='Keep course content'
     assert (code/'public/assets/js/course-reader.js').read_bytes()==(ROOT/'sapiqo/public/assets/js/course-reader.js').read_bytes()
     command="require "+repr(str(code/'app/updater.php'))+"; echo json_encode(rollback_update());"
@@ -23,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix='sapiqo-upgrade-') as scratch:
     command="require "+repr(str(code/'app/db.php'))+"; ensure_schema(); echo APP_VERSION;"
     assert subprocess.check_output(['php','-r',command],env=env,text=True)=='1.12.1'
     assert config.read_bytes()==config_before and sentinel.read_text()=='Keep course content'
-    print('v1.12.1 → v1.13.1 upgrade, additive schema migration and code rollback preserve users, config and course files.')
+    print(f'v1.12.1 → v{EXPECTED_VERSION} upgrade, additive schema migration and code rollback preserve users, config and course files.')
 
 # Package signing: the current updater applies only packages signed by a trusted key.
 with tempfile.TemporaryDirectory(prefix='sapiqo-signing-') as scratch:
