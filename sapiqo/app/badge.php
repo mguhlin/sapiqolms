@@ -85,6 +85,32 @@ function resolve_badge_art(string $path): ?string {
 }
 
 // Issue a badge PNG for a completed course. Returns the image path (relative to data_dir).
+
+// Only published catalog artwork is public; earned badges retain their owner gate.
+function catalog_badge_art(array $course): ?array {
+    if (empty($course['active']) || ($course['status'] ?? 'published') !== 'published') return null;
+    $slug = (string)($course['slug'] ?? '');
+    if (!preg_match('/^[a-z0-9-]+$/D', $slug)) return null;
+    $resolved = resolve_badge_art((string)($course['badge_image'] ?? ''));
+    $file = $resolved ? realpath($resolved) : false;
+    if (!$file || !is_readable($file)) return null;
+    $cfg = lms_config();
+    $roots = [$cfg['courses_dir'] . '/' . $slug, $cfg['badge_library'], dirname(__DIR__) . '/public'];
+    $allowed = false;
+    foreach ($roots as $root) {
+        $real = realpath($root);
+        if ($real && str_starts_with($file, $real . DIRECTORY_SEPARATOR)) { $allowed = true; break; }
+    }
+    if (!$allowed) return null;
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file);
+    if (!in_array($mime, ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'], true)) return null;
+    return ['path'=>$file, 'type'=>$mime];
+}
+
+function catalog_badge_url(array $course): string {
+    return catalog_badge_art($course) ? url('/catalog-badge/' . $course['slug']) : '';
+}
+
 function generate_badge_image(array $user, array $course, string $code, string $issuedAt): string {
     $cfg = lms_config();
     $base = resolve_badge_art((string) ($course['badge_image'] ?? '')) ?: ensure_placeholder_badge();

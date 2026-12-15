@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.13.2
+
+- Display published course badge artwork in the public catalog without requiring sign-in.
+- Use configured PNG, JPEG, SVG and shared-library badge artwork instead of assuming every badge is named badge.png.
+- Keep draft/inactive course art, protected course files and earned participant badges behind their existing access boundaries; sandbox public SVG artwork.
+- Add anonymous browser coverage for successful image decoding, file types, unavailable artwork and access restrictions.
+
 <a id="1-13-1-october-30-2026"></a><a id="1131--october-30-2026"></a>
 
 ## 1.13.1

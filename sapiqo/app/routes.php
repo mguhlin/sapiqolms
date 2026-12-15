@@ -11,6 +11,22 @@ route('GET', '/', function () {
     require dirname(__DIR__) . '/app/views/splash.php';
 });
 
+
+// The catalog advertises course artwork without exposing protected course files.
+route('GET', '/catalog-badge/{slug}', function ($p) {
+    $course = course_by_slug($p['slug']);
+    $art = $course ? catalog_badge_art($course) : null;
+    if (!$art) { http_response_code(404); exit; }
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    header('Content-Type: ' . $art['type']);
+    header('Content-Length: ' . filesize($art['path']));
+    header('Cache-Control: no-store');
+    header('X-Content-Type-Options: nosniff');
+    header("Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'");
+    readfile($art['path']);
+    exit;
+});
+
 // Step-up confirmation for sensitive admin actions (see require_recent_auth()).
 route('GET', '/reauth', function () {
     require_login();

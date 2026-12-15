@@ -101,7 +101,7 @@
           <div class="course-card<?= $isCert ? ' course-card--cert' : '' ?>">
             <div class="course-card__banner">
               <?php if ($isCert): ?><span class="course-card__tag">Certification</span><?php endif; ?>
-              <?php $badgeUrl = is_file(rtrim($cfg['courses_dir'],'/')."/{$c['slug']}/badge.png") ? url('/courses/'.$c['slug'].'/badge.png') : ''; ?>
+              <?php $badgeUrl = catalog_badge_url($c); ?>
               <?php if ($badgeUrl): ?><img src="<?= e($badgeUrl) ?>" alt="">
               <?php else: ?><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1 2.5 3 6 3s6-2 6-3v-5"/></svg><?php endif; ?>
             </div>
